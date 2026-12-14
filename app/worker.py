@@ -26,13 +26,7 @@ def enqueue(url, title, target="film", series_title=None):
     if db.q("SELECT 1 FROM jobs WHERE url=? AND kind='download' AND status!='error'", (url,)):
         return False
     db.x("DELETE FROM jobs WHERE url=? AND kind='download'", (url,))
-    if config.COPY_MODE == "mytdlp" and config.MYTDLP_URL:
-        try:
-            requests.post(config.MYTDLP_URL, json={config.MYTDLP_URL_FIELD: url}, timeout=15).raise_for_status()
-            status, err = "done", "envoyé à mYtDLP"
-        except Exception as e:  # noqa: BLE001
-            status, err = "error", f"mYtDLP : {e}"
-    elif config.COPY_MODE == "file":
+    if config.COPY_MODE == "file":
         with open(config.COPY_LIST_FILE, "a", encoding="utf-8") as f:
             f.write(url + "\n")
         status, err = "done", f"ajouté à {config.COPY_LIST_FILE}"
@@ -73,6 +67,59 @@ def plan_recording(prog_id):
         return True
     except Exception:  # noqa: BLE001
         return False
+
+
+# ------------------------------------------------------------- mYtDLP
+
+def _mytdlp(method, path, **kw):
+    """Appel de l'API mYtDLP : en-tête anti-CSRF obligatoire, HTTP Basic si mot de passe."""
+    auth = (config.MYTDLP_USER, config.MYTDLP_PASSWORD) if config.MYTDLP_PASSWORD else None
+    r = requests.request(method, config.MYTDLP_URL + path, auth=auth, timeout=20,
+                         headers={"X-Requested-With": "mytdlp"}, **kw)
+    if r.status_code >= 400:
+        try:
+            detail = r.json().get("detail")
+        except ValueError:
+            detail = r.text[:200]
+        raise RuntimeError(f"mYtDLP {r.status_code} : {detail}")
+    return r.json()
+
+
+def submit_mytdlp(job):
+    """Crée la tâche dans la file de mYtDLP (mode vidéo MP4) et retourne son identifiant."""
+    res = _mytdlp("POST", "/api/jobs", json={
+        "url": job["url"], "mode": "video", "quality": config.MYTDLP_QUALITY,
+        "private": config.MYTDLP_PRIVATE, "split_chapters": False, "keep_full": True,
+    })
+    return res["id"]
+
+
+# statut mYtDLP -> statut local
+_REMOTE = {"queued": "sent", "running": "running", "done": "done", "partial": "done",
+           "error": "error", "cancelled": "error"}
+
+
+def sync_mytdlp():
+    """Recopie l'état des tâches envoyées à mYtDLP."""
+    for j in db.q("SELECT id, remote_id FROM jobs WHERE remote_id IS NOT NULL AND status IN ('sent','running')"):
+        try:
+            r = _mytdlp("GET", f"/api/jobs/{j['remote_id']}")
+        except RuntimeError as e:
+            if " 404 " in str(e):
+                _set(j["id"], "error", "tâche supprimée dans mYtDLP")
+            continue
+        except Exception:  # noqa: BLE001  (mYtDLP momentanément injoignable)
+            return
+        st = _REMOTE.get(r.get("status"), "running")
+        err = "; ".join(r.get("errors") or []) or None
+        if r.get("status") == "cancelled":
+            err = "annulée dans mYtDLP"
+        elif st == "done":
+            err = ", ".join(r.get("files") or []) or None  # chemin relatif au dossier vidéo de mYtDLP
+        if st in ("done", "error"):
+            _set(j["id"], st, err)
+        else:
+            db.x("UPDATE jobs SET status=? WHERE id=?", (st, j["id"]))
 
 
 # ------------------------------------------------------------- exécution
@@ -131,6 +178,13 @@ def download_loop():
             _wake.clear()
             continue
         j = jobs[0]
+        if config.COPY_MODE == "mytdlp":
+            try:
+                rid = submit_mytdlp(j)
+                db.x("UPDATE jobs SET status='sent', remote_id=?, error=NULL WHERE id=?", (rid, j["id"]))
+            except Exception as e:  # noqa: BLE001
+                _set(j["id"], "error", f"envoi à mYtDLP impossible : {str(e)[-300:]}")
+            continue
         _set(j["id"], "running")
         try:
             run_download(j)
@@ -202,6 +256,16 @@ def refresh_all():
         log.exception("règles : %s", e)
 
 
+def sync_loop():
+    while True:
+        if config.COPY_MODE == "mytdlp":
+            try:
+                sync_mytdlp()
+            except Exception as e:  # noqa: BLE001
+                log.warning("suivi mYtDLP : %s", e)
+        time.sleep(30)
+
+
 def refresh_loop():
     while True:
         refresh_all()
@@ -209,5 +273,5 @@ def refresh_loop():
 
 
 def start():
-    for f in (download_loop, record_loop, refresh_loop):
+    for f in (download_loop, record_loop, refresh_loop, sync_loop):
         threading.Thread(target=f, daemon=True, name=f.__name__).start()

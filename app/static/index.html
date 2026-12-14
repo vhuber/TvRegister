@@ -120,7 +120,7 @@ async function load() {
         <td>${r.kind === 'series' ? 'Série' : 'Film'}</td><td>${way(r)}</td><td>${b}</td></tr>`; }).join('') + '</table>';
   } else if (tab === 'jobs') {
     const rows = await api('/api/jobs');
-    const p = {queued:'<span class="pill mute">en attente</span>', planned:'<span class="pill warn">planifié</span>', running:'<span class="pill warn">en cours</span>', done:'<span class="pill ok">fait</span>', error:'<span class="pill bad">erreur</span>'};
+    const p = {queued:'<span class="pill mute">en attente</span>', sent:'<span class="pill warn">dans la file mYtDLP</span>', planned:'<span class="pill warn">planifié</span>', running:'<span class="pill warn">en cours</span>', done:'<span class="pill ok">fait</span>', error:'<span class="pill bad">erreur</span>'};
     h = `<table><tr><th>Titre</th><th>Type</th><th>Quand</th><th>État</th><th></th></tr>` + rows.map(r => `<tr>
       <td class="t">${esc(r.title)}${r.series_title ? `<div class="sub">${esc(r.series_title)}</div>` : ''}${r.error ? `<div class="sub ${r.status === 'error' ? 'bad' : ''}">${esc(r.error)}</div>` : ''}</td>
       <td>${r.kind === 'record' ? 'Enregistrement' : 'Copie replay'}</td><td class="sub">${dt(r.kind === 'record' ? r.start : r.created)}</td><td>${p[r.status] || r.status}</td>

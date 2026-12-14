@@ -105,7 +105,7 @@ def tv_guide(kind: str = "", q: str = ""):
 @app.get("/api/jobs")
 def jobs():
     return db.q("SELECT * FROM jobs ORDER BY CASE status WHEN 'running' THEN 0 WHEN 'planned' THEN 1 "
-                "WHEN 'queued' THEN 2 ELSE 3 END, COALESCE(done_at, start, created) DESC LIMIT 300")
+                "WHEN 'sent' THEN 2 WHEN 'queued' THEN 3 ELSE 4 END, COALESCE(done_at, start, created) DESC LIMIT 300")
 
 
 @app.get("/api/rules")

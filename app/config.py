@@ -51,10 +51,13 @@ RECORD_MARGIN_BEFORE = int(_env("RECORD_MARGIN_BEFORE", "5"))   # minutes
 RECORD_MARGIN_AFTER = int(_env("RECORD_MARGIN_AFTER", "15"))    # minutes
 RECORDER_ENABLED = _env("RECORDER_ENABLED", "1") == "1"
 
-# Copie : ytdlp (téléchargement par ce conteneur) | mytdlp (POST vers mYtDLP) | file
-COPY_MODE = _env("COPY_MODE", "ytdlp")
-MYTDLP_URL = _env("MYTDLP_URL", "")             # ex. http://192.168.1.10:8080/api/queue (H)
-MYTDLP_URL_FIELD = _env("MYTDLP_URL_FIELD", "url")
+# Copie : mytdlp (file de mYtDLP, API POST /api/jobs) | ytdlp (téléchargement par ce conteneur) | file
+COPY_MODE = _env("COPY_MODE", "mytdlp")
+MYTDLP_URL = _env("MYTDLP_URL", "http://127.0.0.1:8080").rstrip("/")  # adresse de mYtDLP, sans /api
+MYTDLP_USER = _env("MYTDLP_USER", "admin")
+MYTDLP_PASSWORD = _env("MYTDLP_PASSWORD", "")      # vide si l'authentification de mYtDLP est désactivée
+MYTDLP_QUALITY = _env("MYTDLP_QUALITY", "1080")    # best, 2160, 1440, 1080, 720, 480, 360
+MYTDLP_PRIVATE = _env("MYTDLP_PRIVATE", "0") == "1"  # 1 : dossier « privé » de mYtDLP
 COPY_LIST_FILE = _env("COPY_LIST_FILE", os.path.join(DATA_DIR, "a_copier.txt"))
 YTDLP_FORMAT = _env("YTDLP_FORMAT", "bv*[height<=1080]+ba/b")
 SUB_LANGS = _env("SUB_LANGS", "fr.*,fr")

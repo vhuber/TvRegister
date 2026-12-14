@@ -29,8 +29,11 @@ Une page web qui liste les **films et séries que vous pouvez copier** pour votr
 
 | Variable | Défaut | Rôle |
 |---|---|---|
-| `COPY_MODE` | `ytdlp` | `ytdlp` : ce conteneur télécharge ; `mytdlp` : envoi à mYtDLP ; `file` : ajout de l'URL à `/data/a_copier.txt` |
-| `MYTDLP_URL`, `MYTDLP_URL_FIELD` | vide, `url` | point d'API de mYtDLP qui reçoit `{"url": "…"}` en POST (à adapter à votre API) |
+| `COPY_MODE` | `mytdlp` | `mytdlp` : envoi à la file de mYtDLP ; `ytdlp` : ce conteneur télécharge lui-même ; `file` : ajout de l'URL à `/data/a_copier.txt` |
+| `MYTDLP_URL` | `http://127.0.0.1:8080` | adresse de mYtDLP (sans `/api`) |
+| `MYTDLP_USER`, `MYTDLP_PASSWORD` | `admin`, vide | identifiants HTTP Basic de mYtDLP (mêmes valeurs que dans son compose) |
+| `MYTDLP_QUALITY` | `1080` | `best`, `2160`, `1440`, `1080`, `720`, `480`, `360` |
+| `MYTDLP_PRIVATE` | `0` | `1` : fichiers rangés dans le dossier « privé » de mYtDLP |
 | `XMLTV_URL` | `https://xmltvfr.fr/xmltv/xmltv_tnt.xml.gz` | guide TV (xml, gz ou zip) |
 | `GUIDE_DAYS` | `7` | horizon du programme |
 | `REPLAY_CHANNELS` | Arte, France 2/3/4/5, franceinfo | chaînes dont le replay est attendu sans DRM |
@@ -42,7 +45,15 @@ Une page web qui liste les **films et séries que vous pouvez copier** pour votr
 | `YTDLP_FORMAT` | `bv*[height<=1080]+ba/b` | qualité |
 | `FILMS_DIR`, `SERIES_DIR`, `RECORD_DIR` | `/films`, `/series`, `/enregistrements` | rangement |
 
-Rangement : `Films/Titre (Année)/Titre (Année).mkv`, `Series/Nom/Saison N/Épisode [id].mkv`, `Enregistrements/Titre/Titre AAAA-MM-JJ HHhMM.ts`.
+### Liaison avec mYtDLP
+
+TvRegister appelle l'API de mYtDLP : `POST /api/jobs` avec `{"url", "mode": "video", "quality", "private"}`,
+l'en-tête `X-Requested-With: mytdlp` et l'authentification HTTP Basic si `MYTDLP_PASSWORD` est défini.
+L'état de chaque tâche est relu toutes les 30 s (`GET /api/jobs/{id}`) et affiché dans l'onglet File.
+Une série devient une tâche mYtDLP par épisode. Les fichiers sont rangés par mYtDLP dans son dossier vidéo
+(`Auteur/Titre.mp4`) ; les dossiers ci-dessous ne valent qu'en mode `ytdlp`.
+
+Rangement (mode `ytdlp`) : `Films/Titre (Année)/Titre (Année).mkv`, `Series/Nom/Saison N/Épisode [id].mkv`, `Enregistrements/Titre/Titre AAAA-MM-JJ HHhMM.ts`.
 
 ## Points fragiles (hypothèses)
 

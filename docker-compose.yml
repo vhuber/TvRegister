@@ -8,8 +8,10 @@ services:
     environment:
       - TZ=Europe/Paris
       - PORT=8090
-      - COPY_MODE=ytdlp         # ytdlp | mytdlp | file
-      # - MYTDLP_URL=http://127.0.0.1:8080/api/queue   # si COPY_MODE=mytdlp
+      - COPY_MODE=mytdlp        # mytdlp | ytdlp | file
+      - MYTDLP_URL=http://127.0.0.1:8080   # port publié par mYtDLP sur le NAS
+      - MYTDLP_PASSWORD=changez-moi        # = MYTDLP_PASSWORD de mYtDLP (vide si désactivé)
+      - MYTDLP_QUALITY=1080
       # - XMLTV_URL=https://xmltvfr.fr/xmltv/xmltv_tnt.xml.gz
       - RECORDER_ENABLED=1
     volumes:

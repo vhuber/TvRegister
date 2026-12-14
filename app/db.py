@@ -63,6 +63,7 @@ CREATE TABLE IF NOT EXISTS jobs (
   error TEXT,
   created REAL,
   done_at REAL,
+  remote_id TEXT,         -- identifiant de la tâche dans mYtDLP
   UNIQUE(url, kind, start)
 );
 CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v TEXT);
@@ -85,6 +86,10 @@ def con():
         if _con is None:
             _con = connect()
             _con.executescript(SCHEMA)
+            cols = {r[1] for r in _con.execute("PRAGMA table_info(jobs)")}
+            if "remote_id" not in cols:  # base créée par la version précédente
+                _con.execute("ALTER TABLE jobs ADD COLUMN remote_id TEXT")
+                _con.commit()
         return _con
 
 
