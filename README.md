@@ -12,6 +12,24 @@ Une page web qui liste les **films et séries que vous pouvez copier** pour votr
 
 « Suivre » une série = règle permanente : à chaque rafraîchissement (toutes les 6 h), les nouveaux épisodes en replay sont copiés et les diffusions sur une chaîne lisible par la Freebox sont planifiées.
 
+## Mode « courses »
+
+Onglet **Courses** (page d'accueil) : les films des 7 prochains jours, regroupés par jour, avec affiche, note, chaîne,
+heure et statut. Vous cochez **Je le veux**, TvRegister fait le reste :
+
+1. **replay sans DRM déjà en ligne** → copie immédiate (meilleure qualité, sans pub) ;
+2. **Arte, France 2/3/4/5** → attente du replay (`REPLAY_WAIT_DAYS`, 3 jours) ; la diffusion est enregistrée
+   sur la Freebox en secours et supprimée si le replay arrive ;
+3. **autre chaîne lisible par la Freebox** → enregistrement (5 min avant, 15 min après), puis
+   **Comskip** repère les écrans publicitaires (disparition du logo, noirs, silences) et propose les parties à garder.
+
+Onglet **Mes commandes** : à valider, en cours, en erreur, terminés. Pour chaque film à valider, une vignette au
+début et à la fin de chaque partie gardée ; corrigez les heures si besoin, puis **Couper**. La coupe se fait sans
+réencodage (précision : une image clé, 1 à 2 s) et produit `Films/Titre (Année)/Titre (Année).mkv`.
+L'enregistrement brut est gardé `KEEP_RAW_DAYS` (7) jours. `AUTO_CUT=1` coupe sans validation.
+
+Un conflit est signalé quand plus de `FREEBOX_MAX_STREAMS` enregistrements se chevauchent.
+
 ## Installation sur le Synology (DSM 7.2, Container Manager)
 
 1. Créez les dossiers (File Station ou SSH) et donnez-les à l'utilisateur 1026 :
@@ -41,6 +59,11 @@ Une page web qui liste les **films et séries que vous pouvez copier** pour votr
 | `TMDB_TOKEN` (ou `TMDB_API_KEY`) | vide | notes et affiches TMDb ; sans clé, la page fonctionne sans elles |
 | `OMDB_API_KEY` | vide | facultatif : notes IMDb et Rotten Tomatoes (OMDb, 1 000 requêtes/jour en gratuit) |
 | `RATINGS_MAX` | `400` | recherches TMDb par rafraîchissement |
+| `FREEBOX_MAX_STREAMS` | `2` | enregistrements Freebox simultanés avant alerte de conflit |
+| `REPLAY_WAIT_DAYS` | `3` | attente du replay (Arte, France TV) avant d'utiliser l'enregistrement |
+| `AUTO_CUT` | `0` | `1` : coupe la pub sans validation |
+| `KEEP_RAW_DAYS` | `7` | conservation de l'enregistrement brut après la coupe |
+| `RECORD_TAIL_EXTRA` | `5` | minutes gardées après la fin annoncée (avant ajustement) |
 | `YTDLP_FORMAT` | `bv*[height<=1080]+ba/b` | qualité |
 | `FILMS_DIR`, `SERIES_DIR`, `RECORD_DIR` | `/films`, `/series`, `/enregistrements` | rangement |
 
@@ -65,6 +88,8 @@ Les pages Replay et Programme TV se trient par note et se filtrent (« note ≥ 
 - **france.tv** : catalogue lu dans les liens des pages `/films/` et `/series-et-fictions/` ; titres parfois approximatifs jusqu'à la vérification. Une partie des films france.tv est sous DRM : ils apparaissent en « DRM » et ne sont pas copiables.
 - **Guide XMLTV** : la catégorie (« Film », « Série »…) vient de la source ; le rapprochement guide ↔ replay se fait par titre normalisé.
 - **Freebox** : seules les chaînes présentes et non chiffrées dans la playlist sont enregistrables ; à vérifier en ouvrant la playlist dans VLC. Les enregistrements contiennent publicités et marges.
+- **Comskip** : fiabilité estimée à 85–95 % des écrans pub sur les chaînes dont le logo disparaît pendant la pub
+  (TF1, M6, W9…) ; réglages dans `app/comskip.ini`. D'où l'étape de validation.
 - **yt-dlp** est mis à jour à chaque démarrage du conteneur (redémarrez-le si une source casse).
 
 ## Développement

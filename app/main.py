@@ -1,4 +1,5 @@
 """TvRegister : page des films et séries copiables (replay sans DRM + programme TV)."""
+import json
 import logging
 import os
 import threading
@@ -7,10 +8,10 @@ import time
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, HTTPException
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, Response
 from pydantic import BaseModel
 
-from . import config, db, guide, ratings, sources, worker
+from . import config, db, guide, orders, ratings, sources, worker
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(levelname)s %(message)s")
 STATIC = os.path.join(os.path.dirname(__file__), "static")
@@ -20,8 +21,10 @@ STATIC = os.path.join(os.path.dirname(__file__), "static")
 async def lifespan(_app):
     db.con()
     ratings.ensure_schema()
+    orders.ensure_schema()
     if os.environ.get("TVREGISTER_NO_WORKERS") != "1":
         worker.start()
+        orders.start()
     yield
 
 
@@ -88,6 +91,9 @@ def tv_guide(kind: str = "", q: str = "", sort: str = "", min_rating: float = 0)
     for r in db.q("SELECT url, title, series_title, kind FROM items WHERE status='ok' OR kind='series'"):
         replay_ok.setdefault(db.norm(r["series_title"] or r["title"]), r)
     planned = {(r["title"], r["start"]) for r in db.q("SELECT title, start FROM jobs WHERE kind='record'")}
+    orders.ensure_schema()
+    ords = {o["prog_id"]: o for o in db.q("SELECT id, prog_id, status FROM orders")}
+    confl = orders.conflicts()
     sql, args = "SELECT * FROM guide WHERE stop > ?", [time.time()]
     if kind:
         sql += " AND kind=?"
@@ -109,6 +115,9 @@ def tv_guide(kind: str = "", q: str = "", sort: str = "", min_rating: float = 0)
         else:
             r["way"] = "none"
         r["planned"] = any(t.startswith(r["title"]) and abs(s - r["start"]) < 3600 for t, s in planned)
+        o = ords.get(r["id"])
+        r["order_id"], r["order_status"] = (o["id"], o["status"]) if o else (None, None)
+        r["conflict"] = confl.get(r["id"])
     return _sort_filter(ratings.attach(rows), sort, min_rating)
 
 
@@ -165,7 +174,7 @@ def verify(c: Copy):
 @app.post("/api/record")
 def record(r: Rec):
     try:
-        return {"added": worker.plan_recording(r.id)}
+        return {"added": bool(worker.plan_recording(r.id))}
     except ValueError as e:
         raise HTTPException(409, str(e)) from e
 
@@ -201,3 +210,62 @@ def delete_job(job_id: int):
 def refresh():
     threading.Thread(target=worker.refresh_all, daemon=True).start()
     return {"ok": True}
+
+
+# ------------------------------------------------------------- courses
+
+class Order(BaseModel):
+    prog_id: str
+
+
+class Keep(BaseModel):
+    keep: list[list[float]]
+
+
+@app.get("/api/orders")
+def list_orders():
+    orders.ensure_schema()
+    rows = db.q("SELECT * FROM orders ORDER BY CASE WHEN status='review' THEN 0 WHEN status IN "
+                "('done','error') THEN 2 ELSE 1 END, start DESC")
+    for r in rows:
+        r["ads"] = json.loads(r["ads"] or "[]")
+        r["keep"] = json.loads(r["keep"] or "[]")
+    return ratings.attach([dict(r, kind="film") for r in rows])
+
+
+@app.post("/api/orders")
+def place_order(o: Order):
+    try:
+        return orders.place(o.prog_id)
+    except ValueError as e:
+        raise HTTPException(409, str(e)) from e
+
+
+@app.delete("/api/orders/{oid}")
+def cancel_order(oid: int):
+    return {"ok": orders.cancel(oid)}
+
+
+@app.post("/api/orders/{oid}/keep")
+def set_keep(oid: int, k: Keep):
+    try:
+        return {"keep": orders.set_keep(oid, k.keep)}
+    except (ValueError, TypeError) as e:
+        raise HTTPException(409, str(e)) from e
+
+
+@app.post("/api/orders/{oid}/validate")
+def validate_order(oid: int):
+    try:
+        orders.validate(oid)
+    except ValueError as e:
+        raise HTTPException(409, str(e)) from e
+    return {"ok": True}
+
+
+@app.get("/api/orders/{oid}/frame")
+def order_frame(oid: int, t: float):
+    p = orders.frame(oid, t)
+    if not p:
+        return Response(status_code=404)
+    return FileResponse(p, media_type="image/jpeg", headers={"Cache-Control": "max-age=86400"})

@@ -48,6 +48,7 @@ def enqueue_series(series_url, series_title):
 
 
 def plan_recording(prog_id):
+    """Planifie l'enregistrement Freebox d'un programme ; renvoie l'id de la tâche, ou None si déjà planifié."""
     p = db.q("SELECT * FROM guide WHERE id=?", (prog_id,))
     if not p:
         raise ValueError("programme inconnu")
@@ -63,9 +64,9 @@ def plan_recording(prog_id):
              "VALUES (?,?,?,?,?,?,?,?,?)",
              (st["url"], title, "record", p["kind"], p["title"] if p["kind"] == "series" else None,
               start, stop, "planned", time.time()))
-        return True
     except Exception:  # noqa: BLE001
-        return False
+        return None
+    return db.q("SELECT id FROM jobs WHERE url=? AND kind='record' AND start=?", (st["url"], start))[0]["id"]
 
 
 # ------------------------------------------------------------- exécution
@@ -109,6 +110,8 @@ def run_record(job):
     r = subprocess.run(cmd, capture_output=True, text=True, timeout=dur + 600)
     if not os.path.exists(out) or os.path.getsize(out) < 1_000_000:
         raise RuntimeError(f"fichier vide ou absent (ffmpeg : {r.stderr[-300:]})")
+    db.x("UPDATE jobs SET output=? WHERE id=?", (out, job["id"]))
+    return out
 
 
 def _set(job_id, status, err=None):
@@ -174,7 +177,7 @@ def apply_rules():
         for p in db.q("SELECT * FROM guide WHERE start > ?", (time.time(),)):
             if db.norm(p["title"]) in rules and not guide.is_replay_channel(p["channel"]):
                 try:
-                    n += plan_recording(p["id"])
+                    n += bool(plan_recording(p["id"]))
                 except ValueError:
                     pass
     return n

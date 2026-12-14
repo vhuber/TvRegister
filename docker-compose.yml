@@ -11,6 +11,8 @@ services:
       - COPY_MODE=ytdlp         # ytdlp | file
       # - XMLTV_URL=https://xmltvfr.fr/xmltv/xmltv_tnt.xml.gz
       - RECORDER_ENABLED=1
+      - FREEBOX_MAX_STREAMS=2   # enregistrements simultanés acceptés par la Freebox
+      - AUTO_CUT=0              # 1 : coupe la pub sans attendre votre validation
       - TMDB_TOKEN=             # jeton TMDb (gratuit) : notes et affiches
       # - OMDB_API_KEY=         # facultatif : notes IMDb et Rotten Tomatoes
     volumes:
