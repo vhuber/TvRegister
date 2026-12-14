@@ -29,8 +29,7 @@ Une page web qui liste les **films et séries que vous pouvez copier** pour votr
 
 | Variable | Défaut | Rôle |
 |---|---|---|
-| `COPY_MODE` | `ytdlp` | `ytdlp` : ce conteneur télécharge ; `mytdlp` : envoi à mYtDLP ; `file` : ajout de l'URL à `/data/a_copier.txt` |
-| `MYTDLP_URL`, `MYTDLP_URL_FIELD` | vide, `url` | point d'API de mYtDLP qui reçoit `{"url": "…"}` en POST (à adapter à votre API) |
+| `COPY_MODE` | `ytdlp` | `ytdlp` : ce conteneur télécharge ; `file` : ajout de l'URL à `/data/a_copier.txt` sans téléchargement |
 | `XMLTV_URL` | `https://xmltvfr.fr/xmltv/xmltv_tnt.xml.gz` | guide TV (xml, gz ou zip) |
 | `GUIDE_DAYS` | `7` | horizon du programme |
 | `REPLAY_CHANNELS` | Arte, France 2/3/4/5, franceinfo | chaînes dont le replay est attendu sans DRM |

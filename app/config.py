@@ -51,10 +51,8 @@ RECORD_MARGIN_BEFORE = int(_env("RECORD_MARGIN_BEFORE", "5"))   # minutes
 RECORD_MARGIN_AFTER = int(_env("RECORD_MARGIN_AFTER", "15"))    # minutes
 RECORDER_ENABLED = _env("RECORDER_ENABLED", "1") == "1"
 
-# Copie : ytdlp (téléchargement par ce conteneur) | mytdlp (POST vers mYtDLP) | file
+# Copie : ytdlp (téléchargement par ce conteneur) | file (URL ajoutée à une liste, sans téléchargement)
 COPY_MODE = _env("COPY_MODE", "ytdlp")
-MYTDLP_URL = _env("MYTDLP_URL", "")             # ex. http://192.168.1.10:8080/api/queue (H)
-MYTDLP_URL_FIELD = _env("MYTDLP_URL_FIELD", "url")
 COPY_LIST_FILE = _env("COPY_LIST_FILE", os.path.join(DATA_DIR, "a_copier.txt"))
 YTDLP_FORMAT = _env("YTDLP_FORMAT", "bv*[height<=1080]+ba/b")
 SUB_LANGS = _env("SUB_LANGS", "fr.*,fr")
