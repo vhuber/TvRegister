@@ -50,6 +50,15 @@ FREEBOX_PLAYLIST = _env("FREEBOX_PLAYLIST", "http://mafreebox.freebox.fr/freebox
 RECORD_MARGIN_BEFORE = int(_env("RECORD_MARGIN_BEFORE", "5"))   # minutes
 RECORD_MARGIN_AFTER = int(_env("RECORD_MARGIN_AFTER", "15"))    # minutes
 RECORDER_ENABLED = _env("RECORDER_ENABLED", "1") == "1"
+FREEBOX_MAX_STREAMS = int(_env("FREEBOX_MAX_STREAMS", "2"))  # flux simultanés acceptés par la box (H)
+
+# Mode « courses » : commandes, retrait de la pub
+REPLAY_WAIT_DAYS = float(_env("REPLAY_WAIT_DAYS", "3"))   # attente du replay avant d'utiliser l'enregistrement
+RECORD_TAIL_EXTRA = int(_env("RECORD_TAIL_EXTRA", "5"))   # minutes gardées après la fin annoncée
+COMSKIP_BIN = _env("COMSKIP_BIN", "comskip")
+COMSKIP_INI = _env("COMSKIP_INI", os.path.join(os.path.dirname(__file__), "comskip.ini"))
+AUTO_CUT = _env("AUTO_CUT", "0") == "1"                   # 1 : coupe sans validation
+KEEP_RAW_DAYS = float(_env("KEEP_RAW_DAYS", "7"))         # conservation de l'enregistrement brut
 
 # Copie : ytdlp (téléchargement par ce conteneur) | file (URL ajoutée à une liste, sans téléchargement)
 COPY_MODE = _env("COPY_MODE", "ytdlp")

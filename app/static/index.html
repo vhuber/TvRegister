@@ -36,15 +36,31 @@
   .note small { font-weight:400; color:var(--mute); }
   .syn { color:var(--mute); font-size:13px; max-width:520px; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
   footer { padding:16px 20px; color:var(--mute); font-size:12px; }
+  h2.day { font-size:15px; margin:18px 0 8px; color:var(--mute); text-transform:capitalize; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(330px, 1fr)); gap:10px; }
+  .card { display:flex; gap:10px; background:var(--card); border:1px solid var(--line); border-radius:8px; padding:8px; }
+  .card.sel { border-color:var(--ok); box-shadow:0 0 0 1px var(--ok) inset; }
+  .card.off { opacity:.55; }
+  .card img, .card .noimg { width:80px; height:120px; object-fit:cover; border-radius:4px; flex:none; background:var(--line); }
+  .card .b { flex:1; min-width:0; display:flex; flex-direction:column; gap:3px; }
+  .card .ti { font-weight:600; }
+  .card .act { margin-top:auto; display:flex; gap:6px; align-items:center; flex-wrap:wrap; }
+  button.buy { font:inherit; font-size:13px; padding:5px 12px; border-radius:6px; border:1px solid var(--ok); background:none; color:var(--ok); cursor:pointer; }
+  button.buy.on { background:var(--ok); color:var(--card); }
+  .seg { display:flex; gap:10px; align-items:center; margin:6px 0; flex-wrap:wrap; }
+  .seg img { width:160px; border-radius:4px; background:var(--line); min-height:90px; }
+  .seg input { width:90px; padding:4px; border:1px solid var(--line); border-radius:4px; background:var(--card); color:var(--ink); }
+  .box { background:var(--card); border:1px solid var(--line); border-radius:8px; padding:10px; margin-bottom:10px; }
 </style>
 </head>
 <body>
 <header>
   <h1>TvRegister</h1>
   <nav>
-    <button data-tab="films" class="on">Films en replay</button>
+    <button data-tab="courses" class="on">Courses</button>
+    <button data-tab="orders">Mes commandes</button>
+    <button data-tab="films">Films en replay</button>
     <button data-tab="series">Séries en replay</button>
-    <button data-tab="guide">Programme TV</button>
     <button data-tab="jobs">File</button>
     <button data-tab="rules">Suivis</button>
   </nav>
@@ -54,7 +70,8 @@
 <main>
   <div class="bar">
     <input id="q" type="search" placeholder="Rechercher un titre…">
-    <select id="kind" style="display:none"><option value="">Films et séries</option><option value="film">Films</option><option value="series">Séries</option></select>
+    <select id="kind" style="display:none"><option value="film">Films</option><option value="series">Séries</option><option value="">Films et séries</option></select>
+    <label id="nonew" class="sub"><input type="checkbox" id="hidenone" checked> masquer les films non disponibles</label>
     <label id="allw" class="sub"><input type="checkbox" id="all"> afficher aussi DRM / erreurs</label>
     <select id="sort"><option value="">Tri par défaut</option><option value="rating">Mieux notés d'abord</option></select>
     <select id="minr"><option value="0">Toutes notes</option><option value="6">Note ≥ 6</option><option value="7">Note ≥ 7</option><option value="8">Note ≥ 8</option></select>
@@ -66,7 +83,7 @@
   This product uses the TMDB API but is not endorsed or certified by TMDB.</footer>
 <div id="msg"></div>
 <script>
-let tab = 'films';
+let tab = 'courses';
 const $ = s => document.querySelector(s);
 const esc = s => (s ?? '').toString().replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const dt = t => t ? new Date(t*1000).toLocaleString('fr-FR', {weekday:'short', day:'2-digit', month:'2-digit', hour:'2-digit', minute:'2-digit'}) : '';
@@ -94,6 +111,24 @@ const note = r => {
   return p.length ? `<div class="note">${p.join('<br>')}</div>` : '<span class="sub">—</span>';
 };
 const syn = r => r.overview ? `<div class="syn" title="${esc(r.overview)}">${esc(r.overview)}</div>` : '';
+const OST = {waiting_replay:'attente du replay', planned:'enregistrement planifié', recording:'enregistrement en cours',
+  detecting:'détection de la pub', review:'à valider', cutting:'découpe en cours', downloading:'copie du replay', done:'terminé', error:'erreur'};
+const hms = s => { s = Math.max(0, Math.round(s)); return `${Math.floor(s/3600)}:${String(Math.floor(s/60)%60).padStart(2,'0')}:${String(s%60).padStart(2,'0')}`; };
+const sec = v => v.split(':').reduce((a, x) => a * 60 + Number(x), 0);
+function editor(r) {
+  const fr = t => `<img loading="lazy" src="/api/orders/${r.id}/frame?t=${Math.round(t)}" alt="">`;
+  return `<div id="ed${r.id}" style="margin-top:6px"><div class="sub">Parties gardées (pubs détectées : ${r.ads.length}) — durée totale ${mins(r.keep.reduce((a, k) => a + k[1] - k[0], 0))}</div>` +
+    r.keep.map((k, i) => `<div class="seg" data-i="${i}">${fr(k[0])}<label class="sub">de <input value="${hms(k[0])}"></label>
+      <label class="sub">à <input value="${hms(k[1])}"></label>${fr(k[1] - 2)}
+      ${A('Retirer', `dropSeg(${r.id},${i})`)}</div>`).join('') +
+    `${A('Enregistrer les heures', `saveSegs(${r.id})`)}</div>`;
+}
+function readSegs(id) { return [...document.querySelectorAll(`#ed${id} .seg`)].map(d => [...d.querySelectorAll('input')].map(x => sec(x.value))); }
+async function saveSegs(id) { await act(`/api/orders/${id}/keep`, {keep: readSegs(id)}, 'Coupures enregistrées'); }
+async function dropSeg(id, i) { const k = readSegs(id); k.splice(i, 1); await act(`/api/orders/${id}/keep`, {keep: k}, 'Partie retirée'); }
+async function cutNow(id) { try { await api(`/api/orders/${id}/keep`, {keep: readSegs(id)}); } catch (e) {} act(`/api/orders/${id}/validate`, {}, 'Découpe lancée'); }
+function buy(pid) { act('/api/orders', {prog_id: pid}, j => 'Commandé : ' + (OST[j.status] || j.status)); }
+function unbuy(id) { act('/api/orders/' + id, undefined, 'Commande annulée', 'DELETE'); }
 const src = s => s === 'arte' ? 'Arte' : 'france.tv';
 
 function copyFilm(u, t) { act('/api/copy', {url:u, title:t}, j => j.added ? 'Ajouté à la file' : 'Déjà en file'); toast('Vérification…'); }
@@ -106,8 +141,8 @@ function rec(id) { act('/api/record', {id}, j => j.added ? 'Enregistrement plani
 async function load() {
   const q = encodeURIComponent($('#q').value), all = $('#all').checked;
   const so = `&sort=${$('#sort').value}&min_rating=${$('#minr').value}`;
-  $('#sort').style.display = $('#minr').style.display = (tab === 'jobs' || tab === 'rules') ? 'none' : '';
-  $('#kind').style.display = tab === 'guide' ? '' : 'none';
+  $('#sort').style.display = $('#minr').style.display = (tab === 'jobs' || tab === 'rules' || tab === 'orders') ? 'none' : '';
+  $('#kind').style.display = $('#nonew').style.display = tab === 'courses' ? '' : 'none';
   $('#allw').style.display = (tab === 'films' || tab === 'series') ? '' : 'none';
   let h = '', L = '';
   if (tab === 'films') {
@@ -127,19 +162,47 @@ async function load() {
       <td class="sub">${r.episodes ? `${r.ok || 0} copiable(s) / ${r.episodes}` : ''}</td><td>${statusPill(r.status)}</td>
       <td>${A('Prendre la série', `copySeries(${J(r.url)},${J(r.series_title || r.title)})`)}
           ${r.followed ? A('Ne plus suivre', `unfollow(${J(r.series_title || r.title)})`) : A('Suivre', `follow(${J(r.series_title || r.title)},"series")`)}</td></tr>`).join('') + '</table>';
-  } else if (tab === 'guide') {
-    L = 'Copiable maintenant : déjà en replay sans DRM. Replay attendu : Arte / France TV, à suivre pour copie dès la mise en ligne. Enregistrable : flux Freebox, enregistré à la diffusion (pubs et marges incluses).';
-    const rows = await api(`/api/guide?kind=${$('#kind').value}&q=${q}${so}`);
+  } else if (tab === 'courses') {
+    L = 'Cochez « Je le veux » : TvRegister copie le replay sans DRM quand il existe, sinon enregistre la diffusion sur la Freebox et retire la pub. Suivi dans « Mes commandes ».';
+    let rows = await api(`/api/guide?kind=${$('#kind').value}&q=${q}${so}`);
+    if ($('#hidenone').checked) rows = rows.filter(r => r.way !== 'none' || r.order_id);
     const way = r => ({now:'<span class="pill ok">copiable maintenant</span>', replay_later:'<span class="pill warn">replay attendu</span>',
-      freebox:'<span class="pill warn">enregistrable à la diffusion</span>', none:'<span class="pill mute">non disponible</span>'}[r.way]);
-    h = `<table><tr><th></th><th>Quand</th><th>Chaîne</th><th>Titre</th><th>Note</th><th>Type</th><th>Statut</th><th></th></tr>` + rows.map(r => {
-      let b = '';
-      if (r.way === 'now') b = r.replay_kind === 'series' ? A('Prendre la série', `copySeries(${J(r.replay_url)},${J(r.title)})`) : A('Copier', `copyFilm(${J(r.replay_url)},${J(r.title)})`);
-      if (r.way === 'freebox') b += r.planned ? '<span class="pill ok">planifié</span>' : A('Enregistrer', `rec(${J(r.id)})`);
-      b += r.followed ? A('Ne plus suivre', `unfollow(${J(r.title)})`) : A(r.kind === 'series' ? 'Suivre la série' : 'Suivre', `follow(${J(r.title)},${J(r.kind)})`);
-      return `<tr>${poster(r)}<td class="sub">${dt(r.start)}<br>${mins(r.stop - r.start)}</td><td>${esc(r.channel)}</td>
-        <td class="t">${esc(r.title)} ${r.year ? `<span class="sub">(${r.year})</span>` : ''}${r.sub_title ? `<div class="sub">${esc(r.sub_title)} ${esc(r.episode)}</div>` : ''}<div class="sub">${esc(r.category)}</div>${syn(r)}</td>
-        <td>${note(r)}</td><td>${r.kind === 'series' ? 'Série' : 'Film'}</td><td>${way(r)}</td><td>${b}</td></tr>`; }).join('') + '</table>';
+      freebox:'<span class="pill warn">enregistrable (pub retirée)</span>', none:'<span class="pill mute">non disponible</span>'}[r.way]);
+    const card = r => {
+      const mine = !!r.order_id, off = r.way === 'none' && !mine;
+      let b = r.kind === 'series'
+        ? (r.followed ? A('Ne plus suivre', `unfollow(${J(r.title)})`) : A('Suivre la série', `follow(${J(r.title)},"series")`))
+        : `<button class="buy ${mine ? 'on' : ''}" ${off ? 'disabled' : ''} onclick='${mine ? `unbuy(${r.order_id})` : `buy(${J(r.id)})`}'>${mine ? '✓ Commandé' : 'Je le veux'}</button>`;
+      if (mine) b += ` <span class="sub">${esc(OST[r.order_status] || r.order_status)}</span>`;
+      if (r.conflict) b += ` <span class="pill bad" title="La Freebox n'accepte que ${r.conflict - 1} flux simultanés (réglage FREEBOX_MAX_STREAMS)">conflit : ${r.conflict} enregistrements simultanés</span>`;
+      return `<div class="card ${mine ? 'sel' : ''} ${off ? 'off' : ''}">
+        ${r.poster ? `<img loading="lazy" referrerpolicy="no-referrer" src="${esc(r.poster)}" alt="">` : '<div class="noimg"></div>'}
+        <div class="b"><div class="ti">${esc(r.title)} ${r.year ? `<span class="sub">(${r.year})</span>` : ''}</div>
+        <div class="sub">${new Date(r.start*1000).toLocaleTimeString('fr-FR', {hour:'2-digit', minute:'2-digit'})} · ${esc(r.channel)} · ${mins(r.stop - r.start)}</div>
+        ${note(r)}<div>${way(r)}</div>${syn(r) || (r.descr ? `<div class="syn">${esc(r.descr)}</div>` : '')}
+        <div class="act">${b}</div></div></div>`;
+    };
+    const days = {};
+    rows.forEach(r => { const d = new Date(r.start*1000).toLocaleDateString('fr-FR', {weekday:'long', day:'numeric', month:'long'}); (days[d] = days[d] || []).push(r); });
+    h = Object.entries(days).map(([d, rs]) => `<h2 class="day">${d}</h2><div class="grid">${rs.map(card).join('')}</div>`).join('')
+      || '<p class="sub">Aucun film à venir (le guide se charge au premier rafraîchissement).</p>';
+  } else if (tab === 'orders') {
+    L = 'À valider : vérifiez les coupures (vignettes au début et à la fin de chaque partie gardée), corrigez les heures si besoin, puis « Couper ».';
+    const rows = await api('/api/orders');
+    const grp = {review:'À valider', active:'En cours', done:'Terminés', error:'En erreur'};
+    const g = r => r.status === 'review' ? 'review' : r.status === 'done' ? 'done' : r.status === 'error' ? 'error' : 'active';
+    h = ['review', 'active', 'error', 'done'].map(k => {
+      const rs = rows.filter(r => g(r) === k);
+      if (!rs.length) return '';
+      return `<h2 class="day">${grp[k]} (${rs.length})</h2>` + rs.map(r => `<div class="box">
+        <div style="display:flex; gap:10px">${r.poster ? `<img src="${esc(r.poster)}" referrerpolicy="no-referrer" style="width:56px;border-radius:4px" alt="">` : ''}
+        <div style="flex:1"><b>${esc(r.title)}</b> ${r.year ? `<span class="sub">(${r.year})</span>` : ''} · <span class="sub">${esc(r.channel)} · ${dt(r.start)}</span>
+        <div>${'<span class="pill ' + (k === 'done' ? 'ok' : k === 'error' ? 'bad' : 'warn') + '">' + esc(OST[r.status] || r.status) + '</span>'} <span class="sub">${esc(r.note || '')}</span></div>
+        ${r.final_path ? `<div class="sub">${esc(r.final_path)}</div>` : ''}
+        ${k === 'review' || (k === 'error' && r.ts_path) ? editor(r) : ''}
+        <div class="act" style="margin-top:6px">${k === 'review' || (k === 'error' && r.ts_path) ? A('Couper', `cutNow(${r.id})`) : ''}
+          ${k !== 'done' ? A('Annuler la commande', `unbuy(${r.id})`) : ''}</div></div></div></div>`).join('');
+    }).join('') || '<p class="sub">Aucune commande. Cochez des films dans « Courses ».</p>';
   } else if (tab === 'jobs') {
     const rows = await api('/api/jobs');
     const p = {queued:'<span class="pill mute">en attente</span>', planned:'<span class="pill warn">planifié</span>', running:'<span class="pill warn">en cours</span>', done:'<span class="pill ok">fait</span>', error:'<span class="pill bad">erreur</span>'};
@@ -163,8 +226,8 @@ async function status() {
 }
 document.querySelectorAll('nav button').forEach(b => b.onclick = () => { document.querySelectorAll('nav button').forEach(x => x.classList.remove('on')); b.classList.add('on'); tab = b.dataset.tab; load(); });
 let deb; $('#q').oninput = () => { clearTimeout(deb); deb = setTimeout(load, 250); };
-$('#kind').onchange = load; $('#all').onchange = load; $('#sort').onchange = load; $('#minr').onchange = load;
-load(); status(); setInterval(status, 60000); setInterval(() => { if (tab === 'jobs') load(); }, 15000);
+$('#kind').onchange = load; $('#hidenone').onchange = load; $('#all').onchange = load; $('#sort').onchange = load; $('#minr').onchange = load;
+load(); status(); setInterval(status, 60000); setInterval(() => { if (tab === 'jobs' || (tab === 'orders' && !document.activeElement.matches('input'))) load(); }, 15000);
 </script>
 </body>
 </html>

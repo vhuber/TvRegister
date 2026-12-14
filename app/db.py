@@ -85,6 +85,10 @@ def con():
         if _con is None:
             _con = connect()
             _con.executescript(SCHEMA)
+            cols = {r[1] for r in _con.execute("PRAGMA table_info(jobs)")}
+            if "output" not in cols:  # base créée par une version précédente
+                _con.execute("ALTER TABLE jobs ADD COLUMN output TEXT")
+                _con.commit()
         return _con
 
 
