@@ -7,9 +7,8 @@ import threading
 import time
 from datetime import datetime
 
-import requests
 
-from . import config, db, guide, sources
+from . import config, db, guide, ratings, sources
 
 log = logging.getLogger("copietv.worker")
 _wake = threading.Event()
@@ -26,13 +25,7 @@ def enqueue(url, title, target="film", series_title=None):
     if db.q("SELECT 1 FROM jobs WHERE url=? AND kind='download' AND status!='error'", (url,)):
         return False
     db.x("DELETE FROM jobs WHERE url=? AND kind='download'", (url,))
-    if config.COPY_MODE == "mytdlp" and config.MYTDLP_URL:
-        try:
-            requests.post(config.MYTDLP_URL, json={config.MYTDLP_URL_FIELD: url}, timeout=15).raise_for_status()
-            status, err = "done", "envoyé à mYtDLP"
-        except Exception as e:  # noqa: BLE001
-            status, err = "error", f"mYtDLP : {e}"
-    elif config.COPY_MODE == "file":
+    if config.COPY_MODE == "file":
         with open(config.COPY_LIST_FILE, "a", encoding="utf-8") as f:
             f.write(url + "\n")
         status, err = "done", f"ajouté à {config.COPY_LIST_FILE}"
@@ -196,6 +189,10 @@ def refresh_all():
         guide.refresh_guide()
     except Exception as e:  # noqa: BLE001
         log.warning("guide : %s", e)
+    try:
+        ratings.enrich()
+    except Exception as e:  # noqa: BLE001
+        log.warning("notes : %s", e)
     try:
         apply_rules()
     except Exception as e:  # noqa: BLE001

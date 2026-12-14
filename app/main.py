@@ -10,7 +10,7 @@ from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse
 from pydantic import BaseModel
 
-from . import config, db, guide, sources, worker
+from . import config, db, guide, ratings, sources, worker
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(levelname)s %(message)s")
 STATIC = os.path.join(os.path.dirname(__file__), "static")
@@ -19,6 +19,7 @@ STATIC = os.path.join(os.path.dirname(__file__), "static")
 @asynccontextmanager
 async def lifespan(_app):
     db.con()
+    ratings.ensure_schema()
     if os.environ.get("TVREGISTER_NO_WORKERS") != "1":
         worker.start()
     yield
@@ -43,12 +44,21 @@ def status():
         "replay_refreshed": ts("replay_refreshed"), "guide_refreshed": ts("guide_refreshed"),
         "copy_mode": config.COPY_MODE, "recorder": config.RECORDER_ENABLED,
         "freebox_channels": len(guide.freebox_channels()),
+        "ratings": ratings.enabled(), "omdb": bool(config.OMDB_API_KEY),
         "counts": db.q("SELECT source, kind, status, COUNT(*) n FROM items GROUP BY 1,2,3"),
     }
 
 
+def _sort_filter(rows, sort, min_rating):
+    if min_rating:
+        rows = [r for r in rows if (r.get("rating") or 0) >= min_rating]
+    if sort == "rating":
+        rows.sort(key=lambda r: (r.get("rating") is None, -(r.get("rating") or 0)))
+    return rows
+
+
 @app.get("/api/replay")
-def replay(kind: str = "film", q: str = "", show_all: bool = False):
+def replay(kind: str = "film", q: str = "", show_all: bool = False, sort: str = "", min_rating: float = 0):
     rules = {r["title_norm"] for r in db.q("SELECT title_norm FROM rules")}
     if kind == "series":
         rows = db.q("SELECT * FROM items WHERE kind='series' ORDER BY title COLLATE NOCASE")
@@ -68,11 +78,11 @@ def replay(kind: str = "film", q: str = "", show_all: bool = False):
         rows = [r for r in rows if r["status"] not in ("drm", "error")]
     for r in rows:
         r["followed"] = db.norm(r["series_title"] or r["title"]) in rules
-    return rows
+    return _sort_filter(ratings.attach(rows), sort, min_rating)
 
 
 @app.get("/api/guide")
-def tv_guide(kind: str = "", q: str = ""):
+def tv_guide(kind: str = "", q: str = "", sort: str = "", min_rating: float = 0):
     rules = {r["title_norm"] for r in db.q("SELECT title_norm FROM rules")}
     replay_ok = {}
     for r in db.q("SELECT url, title, series_title, kind FROM items WHERE status='ok' OR kind='series'"):
@@ -99,7 +109,7 @@ def tv_guide(kind: str = "", q: str = ""):
         else:
             r["way"] = "none"
         r["planned"] = any(t.startswith(r["title"]) and abs(s - r["start"]) < 3600 for t, s in planned)
-    return rows
+    return _sort_filter(ratings.attach(rows), sort, min_rating)
 
 
 @app.get("/api/jobs")
