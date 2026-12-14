@@ -38,10 +38,26 @@ Une page web qui liste les **films et séries que vous pouvez copier** pour votr
 | `RECORDER_ENABLED` | `1` | enregistrements Freebox |
 | `REFRESH_HOURS` | `6` | fréquence de rafraîchissement |
 | `VERIFY_MAX` | `60` | vérifications yt-dlp par passage (évite de surcharger les sites) |
+| `TMDB_TOKEN` (ou `TMDB_API_KEY`) | vide | notes et affiches TMDb ; sans clé, la page fonctionne sans elles |
+| `OMDB_API_KEY` | vide | facultatif : notes IMDb et Rotten Tomatoes (OMDb, 1 000 requêtes/jour en gratuit) |
+| `RATINGS_MAX` | `400` | recherches TMDb par rafraîchissement |
 | `YTDLP_FORMAT` | `bv*[height<=1080]+ba/b` | qualité |
 | `FILMS_DIR`, `SERIES_DIR`, `RECORD_DIR` | `/films`, `/series`, `/enregistrements` | rangement |
 
 Rangement : `Films/Titre (Année)/Titre (Année).mkv`, `Series/Nom/Saison N/Épisode [id].mkv`, `Enregistrements/Titre/Titre AAAA-MM-JJ HHhMM.ts`.
+
+## Notes et affiches
+
+Source : [TMDb](https://www.themoviedb.org/), gratuite pour un usage personnel non commercial, avec mention obligatoire
+(en bas de page). Note sur 10 et nombre de votes, affiche et résumé en français. En option, OMDb ajoute les notes IMDb et
+Rotten Tomatoes.
+
+Obtenir le jeton : créer un compte sur themoviedb.org → Paramètres → API → demander une clé (usage personnel),
+puis copier le « jeton d'accès en lecture à l'API » dans `TMDB_TOKEN`. OMDb : clé gratuite sur omdbapi.com.
+
+Les résultats sont mis en cache dans SQLite (notes relues tous les 30 jours, titres introuvables retentés après 7 jours).
+Quand le titre trouvé ne correspond ni par le nom ni par l'année, aucune note n'est affichée plutôt qu'une note fausse.
+Les pages Replay et Programme TV se trient par note et se filtrent (« note ≥ 7 »).
 
 ## Points fragiles (hypothèses)
 

@@ -57,6 +57,12 @@ COPY_LIST_FILE = _env("COPY_LIST_FILE", os.path.join(DATA_DIR, "a_copier.txt"))
 YTDLP_FORMAT = _env("YTDLP_FORMAT", "bv*[height<=1080]+ba/b")
 SUB_LANGS = _env("SUB_LANGS", "fr.*,fr")
 
+# Notes et affiches : TMDb (clé gratuite, usage non commercial) ; OMDb facultatif (notes IMDb et Rotten Tomatoes)
+TMDB_TOKEN = _env("TMDB_TOKEN", "")      # « jeton d'accès en lecture » (API v4), recommandé
+TMDB_API_KEY = _env("TMDB_API_KEY", "")  # ou « clé d'API » (v3)
+OMDB_API_KEY = _env("OMDB_API_KEY", "")
+RATINGS_MAX = int(_env("RATINGS_MAX", "400"))  # recherches TMDb par passage
+
 USER_AGENT = _env(
     "USER_AGENT",
     "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36",

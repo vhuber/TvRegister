@@ -8,7 +8,7 @@ import time
 from datetime import datetime
 
 
-from . import config, db, guide, sources
+from . import config, db, guide, ratings, sources
 
 log = logging.getLogger("copietv.worker")
 _wake = threading.Event()
@@ -189,6 +189,10 @@ def refresh_all():
         guide.refresh_guide()
     except Exception as e:  # noqa: BLE001
         log.warning("guide : %s", e)
+    try:
+        ratings.enrich()
+    except Exception as e:  # noqa: BLE001
+        log.warning("notes : %s", e)
     try:
         apply_rules()
     except Exception as e:  # noqa: BLE001
