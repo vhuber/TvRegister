@@ -1,0 +1,19 @@
+services:
+  tvregister:
+    build: .
+    container_name: tvregister
+    restart: unless-stopped
+    user: "1026:100"
+    network_mode: host          # accès direct au flux RTSP de la Freebox (UDP)
+    environment:
+      - TZ=Europe/Paris
+      - PORT=8090
+      - COPY_MODE=ytdlp         # ytdlp | mytdlp | file
+      # - MYTDLP_URL=http://127.0.0.1:8080/api/queue   # si COPY_MODE=mytdlp
+      # - XMLTV_URL=https://xmltvfr.fr/xmltv/xmltv_tnt.xml.gz
+      - RECORDER_ENABLED=1
+    volumes:
+      - /volume1/docker/tvregister:/data
+      - /volume1/video/Films:/films
+      - /volume1/video/Series:/series
+      - /volume1/video/Enregistrements:/enregistrements

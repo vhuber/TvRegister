@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TvRegister</title>
+<style>
+  :root { --bg:#f6f6f4; --card:#fff; --ink:#1d1d1b; --mute:#6b6b66; --line:#e2e2dc; --ok:#1f7a4d; --warn:#a15c00; --bad:#a3262a; --acc:#2a4d8f; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#161615; --card:#20201e; --ink:#ececea; --mute:#9a9a94; --line:#33332f; --ok:#4cc38a; --warn:#e0a040; --bad:#ef6b6f; --acc:#8fb0f0; } }
+  * { box-sizing:border-box; }
+  body { margin:0; font:15px/1.45 system-ui, sans-serif; background:var(--bg); color:var(--ink); }
+  header { padding:14px 20px; border-bottom:1px solid var(--line); display:flex; gap:16px; align-items:center; flex-wrap:wrap; }
+  h1 { font-size:18px; margin:0; }
+  nav button { background:none; border:none; padding:6px 10px; font:inherit; color:var(--mute); cursor:pointer; border-radius:6px; }
+  nav button.on { color:var(--ink); background:var(--line); }
+  main { padding:16px 20px; max-width:1200px; }
+  .bar { display:flex; gap:10px; align-items:center; margin-bottom:12px; flex-wrap:wrap; }
+  input[type=search] { padding:7px 10px; border:1px solid var(--line); border-radius:6px; background:var(--card); color:var(--ink); min-width:240px; }
+  select { padding:6px; border:1px solid var(--line); border-radius:6px; background:var(--card); color:var(--ink); }
+  table { width:100%; border-collapse:collapse; background:var(--card); border:1px solid var(--line); }
+  th, td { text-align:left; padding:7px 10px; border-bottom:1px solid var(--line); vertical-align:top; }
+  th { font-weight:600; font-size:13px; color:var(--mute); }
+  td.t { font-weight:500; }
+  .sub { color:var(--mute); font-size:13px; }
+  .pill { display:inline-block; padding:1px 8px; border-radius:10px; font-size:12px; border:1px solid currentColor; white-space:nowrap; }
+  .ok { color:var(--ok); } .warn { color:var(--warn); } .bad { color:var(--bad); } .mute { color:var(--mute); }
+  button.a { font:inherit; font-size:13px; padding:4px 10px; border-radius:6px; border:1px solid var(--acc); background:none; color:var(--acc); cursor:pointer; margin:1px; }
+  button.a:hover { background:var(--acc); color:var(--card); }
+  button.a[disabled] { opacity:.4; cursor:default; }
+  #msg { position:fixed; bottom:16px; right:16px; background:var(--ink); color:var(--bg); padding:8px 14px; border-radius:8px; display:none; max-width:420px; }
+  .legend { font-size:13px; color:var(--mute); margin:0 0 10px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>TvRegister</h1>
+  <nav>
+    <button data-tab="films" class="on">Films en replay</button>
+    <button data-tab="series">Séries en replay</button>
+    <button data-tab="guide">Programme TV</button>
+    <button data-tab="jobs">File</button>
+    <button data-tab="rules">Suivis</button>
+  </nav>
+  <span id="st" class="sub"></span>
+  <button class="a" onclick="act('/api/refresh',{},'Rafraîchissement lancé')">Rafraîchir</button>
+</header>
+<main>
+  <div class="bar">
+    <input id="q" type="search" placeholder="Rechercher un titre…">
+    <select id="kind" style="display:none"><option value="">Films et séries</option><option value="film">Films</option><option value="series">Séries</option></select>
+    <label id="allw" class="sub"><input type="checkbox" id="all"> afficher aussi DRM / erreurs</label>
+  </div>
+  <p id="legend" class="legend"></p>
+  <div id="out"></div>
+</main>
+<div id="msg"></div>
+<script>
+let tab = 'films';
+const $ = s => document.querySelector(s);
+const esc = s => (s ?? '').toString().replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const dt = t => t ? new Date(t*1000).toLocaleString('fr-FR', {weekday:'short', day:'2-digit', month:'2-digit', hour:'2-digit', minute:'2-digit'}) : '';
+const mins = s => s ? Math.round(s/60) + ' min' : '';
+function toast(t) { const m = $('#msg'); m.textContent = t; m.style.display = 'block'; clearTimeout(m._t); m._t = setTimeout(() => m.style.display='none', 4000); }
+async function api(u, body, method) {
+  const r = await fetch(u, body !== undefined ? {method: method || 'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(body)} : {method: method || 'GET'});
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.detail || r.statusText);
+  return j;
+}
+async function act(u, body, okmsg, method) {
+  try { const j = await api(u, body, method); toast(typeof okmsg === 'function' ? okmsg(j) : okmsg); load(); }
+  catch (e) { toast('Échec : ' + e.message); }
+}
+const A = (label, fn, dis) => `<button class="a" ${dis ? 'disabled' : ''} onclick='${fn}'>${label}</button>`;
+const J = o => esc(JSON.stringify(o));
+const statusPill = s => ({ok:'<span class="pill ok">copiable</span>', drm:'<span class="pill bad">DRM</span>', error:'<span class="pill bad">erreur</span>'}[s] || '<span class="pill mute">à vérifier</span>');
+const src = s => s === 'arte' ? 'Arte' : 'france.tv';
+
+function copyFilm(u, t) { act('/api/copy', {url:u, title:t}, j => j.added ? 'Ajouté à la file' : 'Déjà en file'); toast('Vérification…'); }
+function copySeries(u, t) { toast('Recherche des épisodes…'); act('/api/copy_series', {url:u, title:t}, j => `${j.added} épisode(s) ajouté(s) sur ${j.episodes}`); }
+function follow(t, k) { act('/api/follow', {title:t, kind:k}, 'Suivi : copie ou enregistrement automatique'); }
+function unfollow(t) { act('/api/follow/' + encodeURIComponent(t), undefined, 'Suivi retiré', 'DELETE'); }
+function verify(u) { toast('Vérification…'); act('/api/verify', {url:u}, j => j.status === 'ok' ? 'Copiable' : 'Non copiable : ' + j.status); }
+function rec(id) { act('/api/record', {id}, j => j.added ? 'Enregistrement planifié' : 'Déjà planifié'); }
+
+async function load() {
+  const q = encodeURIComponent($('#q').value), all = $('#all').checked;
+  $('#kind').style.display = tab === 'guide' ? '' : 'none';
+  $('#allw').style.display = (tab === 'films' || tab === 'series') ? '' : 'none';
+  let h = '', L = '';
+  if (tab === 'films') {
+    L = 'Films vérifiés par yt-dlp : « copiable » = flux sans DRM, téléchargeable tout de suite.';
+    const rows = await api(`/api/replay?kind=film&q=${q}&show_all=${all}`);
+    h = `<table><tr><th>Titre</th><th>Source</th><th>Durée</th><th>Dispo jusqu'au</th><th>État</th><th></th></tr>` + rows.map(r => `<tr>
+      <td class="t"><a href="${esc(r.url)}" target="_blank" rel="noopener">${esc(r.title)}</a> ${r.year ? `<span class="sub">(${r.year})</span>` : ''}</td>
+      <td>${src(r.source)}</td><td>${mins(r.duration)}</td><td class="sub">${r.available_until ? new Date(r.available_until).toLocaleDateString('fr-FR') : ''}</td>
+      <td>${statusPill(r.status)} <span class="sub">${esc(r.status === 'ok' ? r.status_msg : '')}</span></td>
+      <td>${A('Copier', `copyFilm(${J(r.url)},${J(r.title)})`, r.status === 'drm')} ${r.status !== 'ok' ? A('Vérifier', `verify(${J(r.url)})`) : ''}</td></tr>`).join('') + '</table>';
+    if (!rows.length) h = '<p class="sub">Rien pour l\'instant. Le premier passage prend quelques minutes après le démarrage.</p>';
+  } else if (tab === 'series') {
+    L = '« Prendre la série » ajoute tous les épisodes en replay. « Suivre » ajoute aussi les futurs épisodes (replay et diffusion Freebox).';
+    const rows = await api(`/api/replay?kind=series&q=${q}&show_all=${all}`);
+    h = `<table><tr><th>Série</th><th>Source</th><th>Épisodes vus</th><th>État</th><th></th></tr>` + rows.map(r => `<tr>
+      <td class="t"><a href="${esc(r.url)}" target="_blank" rel="noopener">${esc(r.title)}</a></td><td>${src(r.source)}</td>
+      <td class="sub">${r.episodes ? `${r.ok || 0} copiable(s) / ${r.episodes}` : ''}</td><td>${statusPill(r.status)}</td>
+      <td>${A('Prendre la série', `copySeries(${J(r.url)},${J(r.series_title || r.title)})`)}
+          ${r.followed ? A('Ne plus suivre', `unfollow(${J(r.series_title || r.title)})`) : A('Suivre', `follow(${J(r.series_title || r.title)},"series")`)}</td></tr>`).join('') + '</table>';
+  } else if (tab === 'guide') {
+    L = 'Copiable maintenant : déjà en replay sans DRM. Replay attendu : Arte / France TV, à suivre pour copie dès la mise en ligne. Enregistrable : flux Freebox, enregistré à la diffusion (pubs et marges incluses).';
+    const rows = await api(`/api/guide?kind=${$('#kind').value}&q=${q}`);
+    const way = r => ({now:'<span class="pill ok">copiable maintenant</span>', replay_later:'<span class="pill warn">replay attendu</span>',
+      freebox:'<span class="pill warn">enregistrable à la diffusion</span>', none:'<span class="pill mute">non disponible</span>'}[r.way]);
+    h = `<table><tr><th>Quand</th><th>Chaîne</th><th>Titre</th><th>Type</th><th>Statut</th><th></th></tr>` + rows.map(r => {
+      let b = '';
+      if (r.way === 'now') b = r.replay_kind === 'series' ? A('Prendre la série', `copySeries(${J(r.replay_url)},${J(r.title)})`) : A('Copier', `copyFilm(${J(r.replay_url)},${J(r.title)})`);
+      if (r.way === 'freebox') b += r.planned ? '<span class="pill ok">planifié</span>' : A('Enregistrer', `rec(${J(r.id)})`);
+      b += r.followed ? A('Ne plus suivre', `unfollow(${J(r.title)})`) : A(r.kind === 'series' ? 'Suivre la série' : 'Suivre', `follow(${J(r.title)},${J(r.kind)})`);
+      return `<tr><td class="sub">${dt(r.start)}<br>${mins(r.stop - r.start)}</td><td>${esc(r.channel)}</td>
+        <td class="t">${esc(r.title)} ${r.year ? `<span class="sub">(${r.year})</span>` : ''}${r.sub_title ? `<div class="sub">${esc(r.sub_title)} ${esc(r.episode)}</div>` : ''}<div class="sub">${esc(r.category)}</div></td>
+        <td>${r.kind === 'series' ? 'Série' : 'Film'}</td><td>${way(r)}</td><td>${b}</td></tr>`; }).join('') + '</table>';
+  } else if (tab === 'jobs') {
+    const rows = await api('/api/jobs');
+    const p = {queued:'<span class="pill mute">en attente</span>', planned:'<span class="pill warn">planifié</span>', running:'<span class="pill warn">en cours</span>', done:'<span class="pill ok">fait</span>', error:'<span class="pill bad">erreur</span>'};
+    h = `<table><tr><th>Titre</th><th>Type</th><th>Quand</th><th>État</th><th></th></tr>` + rows.map(r => `<tr>
+      <td class="t">${esc(r.title)}${r.series_title ? `<div class="sub">${esc(r.series_title)}</div>` : ''}${r.error ? `<div class="sub ${r.status === 'error' ? 'bad' : ''}">${esc(r.error)}</div>` : ''}</td>
+      <td>${r.kind === 'record' ? 'Enregistrement' : 'Copie replay'}</td><td class="sub">${dt(r.kind === 'record' ? r.start : r.created)}</td><td>${p[r.status] || r.status}</td>
+      <td>${r.status === 'error' ? A('Relancer', `act("/api/jobs/${r.id}/retry",{},"Relancé")`) : ''} ${r.status !== 'running' ? A('Retirer', `act("/api/jobs/${r.id}",undefined,"Retiré","DELETE")`) : ''}</td></tr>`).join('') + '</table>';
+  } else if (tab === 'rules') {
+    L = 'Titres suivis : chaque rafraîchissement copie les nouveaux replays et planifie les diffusions Freebox correspondantes.';
+    const rows = await api('/api/rules');
+    h = `<table><tr><th>Titre</th><th>Type</th><th>Depuis</th><th></th></tr>` + rows.map(r => `<tr><td class="t">${esc(r.title)}</td><td>${r.kind === 'series' ? 'Série' : 'Film'}</td>
+      <td class="sub">${dt(r.created)}</td><td>${A('Ne plus suivre', `unfollow(${J(r.title)})`)}</td></tr>`).join('') + '</table>';
+  }
+  $('#legend').textContent = L;
+  $('#out').innerHTML = h;
+}
+async function status() {
+  try { const s = await api('/api/status');
+    $('#st').textContent = `Replay : ${s.replay_refreshed ? dt(s.replay_refreshed) : 'jamais'} · Guide : ${s.guide_refreshed ? dt(s.guide_refreshed) : 'jamais'} · Freebox : ${s.freebox_channels} chaînes`;
+  } catch (e) {}
+}
+document.querySelectorAll('nav button').forEach(b => b.onclick = () => { document.querySelectorAll('nav button').forEach(x => x.classList.remove('on')); b.classList.add('on'); tab = b.dataset.tab; load(); });
+let deb; $('#q').oninput = () => { clearTimeout(deb); deb = setTimeout(load, 250); };
+$('#kind').onchange = load; $('#all').onchange = load;
+load(); status(); setInterval(status, 60000); setInterval(() => { if (tab === 'jobs') load(); }, 15000);
+</script>
+</body>
+</html>
