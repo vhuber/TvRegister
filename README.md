@@ -64,10 +64,16 @@ Un conflit est signalé quand plus de `FREEBOX_MAX_STREAMS` enregistrements se c
 | `AUTO_CUT` | `0` | `1` : coupe la pub sans validation |
 | `KEEP_RAW_DAYS` | `7` | conservation de l'enregistrement brut après la coupe |
 | `RECORD_TAIL_EXTRA` | `5` | minutes gardées après la fin annoncée (avant ajustement) |
-| `YTDLP_FORMAT` | `bv*[height<=1080]+ba/b` | qualité |
+| `YTDLP_FORMAT` | `bv*[height<=1080]+mergeall[vcodec=none][acodec!=none]/…` | qualité ; **toutes les pistes audio** sont gardées (VF en premier, audiodescription en dernier), avec leur langue |
 | `FILMS_DIR`, `SERIES_DIR`, `RECORD_DIR` | `/films`, `/series`, `/enregistrements` | rangement |
 
 Rangement : `Films/Titre (Année)/Titre (Année).mkv`, `Series/Nom/Saison N/Épisode [id].mkv`, `Enregistrements/Titre/Titre AAAA-MM-JJ HHhMM.ts`.
+
+## Contrôle du son
+
+Après chaque copie replay, TvRegister mesure le volume de chaque piste audio sur trois extraits (10 %, 50 %, 80 %).
+Si aucune piste ne dépasse −60 dB, la copie passe en erreur « son muet » (avec les formats choisis par yt-dlp) et est
+retirée de l'archive yt-dlp, pour qu'une relance retélécharge réellement.
 
 ## Notes et affiches
 

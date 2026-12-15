@@ -8,7 +8,7 @@ import time
 from datetime import datetime
 
 
-from . import config, db, guide, ratings, sources
+from . import audio, config, db, guide, ratings, sources
 
 log = logging.getLogger("copietv.worker")
 _wake = threading.Event()
@@ -89,13 +89,39 @@ def run_download(job):
         "format": config.YTDLP_FORMAT, "merge_output_format": "mkv",
         "outtmpl": _outtmpl(job, year),
         "writesubtitles": True, "subtitleslangs": config.SUB_LANGS.split(","),
-        "postprocessors": [{"key": "FFmpegEmbedSubtitle"}],
+        # FFmpegMetadata : langue de chaque piste audio (fre, eng, qad…) écrite dans le MKV
+        "postprocessors": [{"key": "FFmpegEmbedSubtitle"}, {"key": "FFmpegMetadata"}],
         "download_archive": os.path.join(config.DATA_DIR, "archive.txt"),
+        "allow_multiple_audio_streams": True,
         "windowsfilenames": True,
         "http_headers": {"User-Agent": config.USER_AGENT},
     }
     with yt_dlp.YoutubeDL(opts) as y:
-        y.download([job["url"]])
+        info = y.extract_info(job["url"], download=True)
+    if not info:  # déjà dans l'archive : rien de téléchargé
+        return
+    path = next((d.get("filepath") for d in info.get("requested_downloads") or [] if d.get("filepath")), None)
+    log.info("téléchargé %s : formats %s", path, info.get("format"))
+    if not path or not os.path.exists(path):
+        return
+    db.x("UPDATE jobs SET output=? WHERE id=?", (path, job["id"]))
+    ok, msg = audio.check(path)
+    if not ok:
+        _forget(info)  # pour qu'une relance retélécharge vraiment
+        raise RuntimeError(f"{msg} (formats {info.get('format_id')})")
+
+
+def _forget(info):
+    """Retire la vidéo du fichier d'archive yt-dlp."""
+    arch = os.path.join(config.DATA_DIR, "archive.txt")
+    key = f"{(info.get('extractor_key') or '').lower()} {info.get('id')}"
+    try:
+        with open(arch, encoding="utf-8") as f:
+            lines = [l for l in f if l.strip() != key]
+        with open(arch, "w", encoding="utf-8") as f:
+            f.writelines(lines)
+    except OSError:
+        pass
 
 
 def run_record(job):
