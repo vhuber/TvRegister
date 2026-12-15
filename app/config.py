@@ -63,7 +63,8 @@ KEEP_RAW_DAYS = float(_env("KEEP_RAW_DAYS", "7"))         # conservation de l'en
 # Copie : ytdlp (téléchargement par ce conteneur) | file (URL ajoutée à une liste, sans téléchargement)
 COPY_MODE = _env("COPY_MODE", "ytdlp")
 COPY_LIST_FILE = _env("COPY_LIST_FILE", os.path.join(DATA_DIR, "a_copier.txt"))
-YTDLP_FORMAT = _env("YTDLP_FORMAT", "bv*[height<=1080]+ba/b")
+# Toutes les pistes audio sont gardées (la préférée en premier : français, hors audiodescription)
+YTDLP_FORMAT = _env("YTDLP_FORMAT", "bv*[height<=1080]+mergeall[vcodec=none][acodec!=none]/bv*[height<=1080]+ba/b")
 SUB_LANGS = _env("SUB_LANGS", "fr.*,fr")
 
 # Notes et affiches : TMDb (clé gratuite, usage non commercial) ; OMDb facultatif (notes IMDb et Rotten Tomatoes)
